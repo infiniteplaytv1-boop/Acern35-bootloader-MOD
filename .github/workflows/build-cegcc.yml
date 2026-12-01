@@ -17,15 +17,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential gcc-9 g++-9 \
-            git make bison flex texinfo gawk \
+            build-essential git make bison flex texinfo gawk \
             libgmp-dev libmpfr-dev libmpc-dev \
             libisl-dev zlib1g-dev libncurses-dev
-
-      - name: Select host compiler
-        run: |
-          echo "CC=gcc-9" >> "$GITHUB_ENV"
-          echo "CXX=g++-9" >> "$GITHUB_ENV"
 
       - name: Download CeGCC sources
         run: |
@@ -40,8 +34,9 @@ jobs:
             --prefix="$RUNNER_TEMP/cegcc" \
             --parallelism=2
 
-      - name: Verify compiler
+      - name: Verify ARM Windows CE compiler
         run: |
+          test -x "$RUNNER_TEMP/cegcc/bin/arm-mingw32ce-gcc"
           "$RUNNER_TEMP/cegcc/bin/arm-mingw32ce-gcc" --version
           "$RUNNER_TEMP/cegcc/bin/arm-mingw32ce-gcc" -dumpmachine
 
