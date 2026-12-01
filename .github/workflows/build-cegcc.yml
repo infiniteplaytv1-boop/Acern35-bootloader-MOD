@@ -1,0 +1,58 @@
+
+name: Build CeGCC ARM Windows CE
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential gcc-9 g++-9 \
+            git make bison flex texinfo gawk \
+            libgmp-dev libmpfr-dev libmpc-dev \
+            libisl-dev zlib1g-dev libncurses-dev
+
+      - name: Select host compiler
+        run: |
+          echo "CC=gcc-9" >> "$GITHUB_ENV"
+          echo "CXX=g++-9" >> "$GITHUB_ENV"
+
+      - name: Download CeGCC sources
+        run: |
+          git clone --recurse-submodules \
+            https://github.com/MaxKellermann/cegcc-build.git
+
+      - name: Build toolchain
+        run: |
+          mkdir -p "$RUNNER_TEMP/build"
+          cd "$RUNNER_TEMP/build"
+          "$GITHUB_WORKSPACE/cegcc-build/build.sh" \
+            --prefix="$RUNNER_TEMP/cegcc" \
+            --parallelism=2
+
+      - name: Verify compiler
+        run: |
+          "$RUNNER_TEMP/cegcc/bin/arm-mingw32ce-gcc" --version
+          "$RUNNER_TEMP/cegcc/bin/arm-mingw32ce-gcc" -dumpmachine
+
+      - name: Package toolchain
+        run: |
+          tar -czf "$RUNNER_TEMP/cegcc.tar.gz" \
+            -C "$RUNNER_TEMP" cegcc
+
+      - name: Upload toolchain
+        uses: actions/upload-artifact@v4
+        with:
+          name: cegcc-arm-windows-ce
+          path: ${{ runner.temp }}/cegcc.tar.gz
+          retention-days: 14
