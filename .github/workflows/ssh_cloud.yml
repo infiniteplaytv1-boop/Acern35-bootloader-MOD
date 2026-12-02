@@ -1,4 +1,4 @@
-name: Private SSH Cloud
+name: Acer N35 Cloud SSH
 
 on:
   workflow_dispatch:
@@ -12,10 +12,34 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Start private SSH tunnel
+      - name: Connect runner to Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          args: --advertise-tags=tag:ci
+
+      - name: Install SSH server
         run: |
-          echo "SSH key configured"
-          echo "${{ secrets.SSH_PUBLIC_KEY }}" > authorized_keys
-          chmod 600 authorized_keys
-          mkdir -p ~/.ssh
-          cp authorized_keys ~/.ssh/authorized_keys
+          sudo apt-get update
+          sudo apt-get install -y openssh-server
+          sudo mkdir -p /run/sshd
+          sudo systemctl enable ssh
+          sudo systemctl start ssh
+
+      - name: Configure SSH key
+        run: |
+          sudo mkdir -p /home/runner/.ssh
+          echo '${{ secrets.SSH_PUBLIC_KEY }}' | sudo tee /home/runner/.ssh/authorized_keys
+          sudo chown -R runner:runner /home/runner/.ssh
+          sudo chmod 700 /home/runner/.ssh
+          sudo chmod 600 /home/runner/.ssh/authorized_keys
+
+      - name: Show cloud connection
+        run: |
+          echo "Tailscale IP:"
+          tailscale ip -4
+          echo "SSH username: runner"
+
+      - name: Keep cloud alive
+        run: sleep 21000
+ 
