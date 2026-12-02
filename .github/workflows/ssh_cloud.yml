@@ -1,8 +1,19 @@
-steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
 
-      - name: Connect runner to Tailscale
+name: Acer N35 Cloud SSH
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cloud:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Connect to Tailscale
         uses: tailscale/github-action@v3
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
@@ -13,22 +24,30 @@ steps:
           sudo apt-get update
           sudo apt-get install -y openssh-server
           sudo mkdir -p /run/sshd
-          sudo systemctl enable ssh
-          sudo systemctl start ssh
 
-      - name: Configure SSH key
+      - name: Configure SSH
+        env:
+          SSH_PUBLIC_KEY: ${{ secrets.SSH_PUBLIC_KEY }}
         run: |
-          sudo mkdir -p /home/runner/.ssh
-          echo '${{ secrets.SSH_PUBLIC_KEY }}' | sudo tee /home/runner/.ssh/authorized_keys
-          sudo chown -R runner:runner /home/runner/.ssh
-          sudo chmod 700 /home/runner/.ssh
+          set -e
+          test -n "$SSH_PUBLIC_KEY"
+
+          sudo install -d -m 700 -o runner -g runner /home/runner/.ssh
+          printf '%s\n' "$SSH_PUBLIC_KEY" | sudo tee /home/runner/.ssh/authorized_keys >/dev/null
+          sudo chown runner:runner /home/runner/.ssh/authorized_keys
           sudo chmod 600 /home/runner/.ssh/authorized_keys
 
-      - name: Show cloud connection
+          echo "PubkeyAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/99-cloud.conf
+          echo "PasswordAuthentication no" | sudo tee -a /etc/ssh/sshd_config.d/99-cloud.conf
+          echo "AllowUsers runner" | sudo tee -a /etc/ssh/sshd_config.d/99-cloud.conf
+
+          sudo sshd -t
+          sudo /usr/sbin/sshd
+
+      - name: Display connection
         run: |
-          echo "Tailscale IP:"
+          echo "Username: runner"
           tailscale ip -4
-          echo "SSH username: runner"
 
       - name: Keep cloud alive
         run: sleep 21000
