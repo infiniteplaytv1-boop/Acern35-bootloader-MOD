@@ -1,14 +1,4 @@
-name: Acer N35 Cloud SSH
-
-on:
-  workflow_dispatch:
-
-jobs:
-  cloud:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 360
-
-    steps:
+steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -42,4 +32,3 @@ jobs:
 
       - name: Keep cloud alive
         run: sleep 21000
- 
