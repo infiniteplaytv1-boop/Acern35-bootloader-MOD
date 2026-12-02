@@ -1,0 +1,21 @@
+name: Private SSH Cloud
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cloud:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start private SSH tunnel
+        run: |
+          echo "SSH key configured"
+          echo "${{ secrets.SSH_PUBLIC_KEY }}" > authorized_keys
+          chmod 600 authorized_keys
+          mkdir -p ~/.ssh
+          cp authorized_keys ~/.ssh/authorized_keys
