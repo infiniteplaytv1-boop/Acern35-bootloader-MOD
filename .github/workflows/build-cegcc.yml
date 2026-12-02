@@ -1,53 +1,66 @@
 
-name: Build CeGCC ARM Windows CE
+name: Build Acer n35 Read-Only Reader
 
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 360
+    timeout-minutes: 20
 
     steps:
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential git make bison flex texinfo gawk \
-            libgmp-dev libmpfr-dev libmpc-dev \
-            libisl-dev zlib1g-dev libncurses-dev
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Download CeGCC sources
-        run: |
-          git clone --recurse-submodules \
-            https://github.com/MaxKellermann/cegcc-build.git
-
-      - name: Build toolchain
-        run: |
-          mkdir -p "$RUNNER_TEMP/build"
-          cd "$RUNNER_TEMP/build"
-          "$GITHUB_WORKSPACE/cegcc-build/build.sh" \
-            --prefix="$RUNNER_TEMP/cegcc" \
-            --parallelism=2
-
-      - name: Verify ARM Windows CE compiler
-        run: |
-          test -x "$RUNNER_TEMP/cegcc/bin/arm-mingw32ce-gcc"
-          "$RUNNER_TEMP/cegcc/bin/arm-mingw32ce-gcc" --version
-          "$RUNNER_TEMP/cegcc/bin/arm-mingw32ce-gcc" -dumpmachine
-
-      - name: Package toolchain
-        run: |
-          tar -czf "$RUNNER_TEMP/cegcc.tar.gz" \
-            -C "$RUNNER_TEMP" cegcc
-
-      - name: Upload toolchain
-        uses: actions/upload-artifact@v4
+      - name: Download CeGCC toolchain
+        uses: actions/download-artifact@v4
         with:
           name: cegcc-arm-windows-ce
-          path: ${{ runner.temp }}/cegcc.tar.gz
-          retention-days: 14
+          repository: infiniteplaytv1-boop/Acern35-bootloader-MOD
+          run-id: 46746334299
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: toolchain-artifact
+
+      - name: Extract toolchain
+        run: |
+          mkdir -p toolchain
+          tar -xzf toolchain-artifact/cegcc.tar.gz -C toolchain
+
+      - name: Configure compiler
+        run: |
+          echo "$GITHUB_WORKSPACE/toolchain/cegcc/bin" >> "$GITHUB_PATH"
+
+      - name: Verify compiler
+        run: |
+          arm-mingw32ce-gcc --version
+          arm-mingw32ce-gcc -dumpmachine
+
+      - name: Check source
+        run: |
+          test -f src/n35_reader.c
+
+      - name: Build Windows CE executable
+        run: |
+          mkdir -p output
+          arm-mingw32ce-gcc \
+            -O2 \
+            -Wall \
+            -o output/N35Reader.exe \
+            src/n35_reader.c
+
+      - name: Verify executable
+        run: |
+          file output/N35Reader.exe
+          test -s output/N35Reader.exe
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: N35Reader-ARM-WindowsCE
+          path: output/N35Reader.exe
+          retention-days: 30
