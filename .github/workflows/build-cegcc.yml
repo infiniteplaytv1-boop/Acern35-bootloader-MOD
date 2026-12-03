@@ -1,17 +1,80 @@
 
-name: Build Acer n35 Read-Only Reader
+name: Acer N35 - Build Toolchain and Applications
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: n35-build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
-  build:
+  build-cegcc:
+    name: Build ARM Windows CE toolchain
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install CeGCC dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            git build-essential gcc g++ make \
+            bison flex texinfo autoconf automake \
+            libtool libgmp-dev libmpfr-dev libmpc-dev \
+            libisl-dev wget curl patch unzip
+
+      - name: Clone CeGCC build system
+        run: |
+          set -euo pipefail
+          git clone https://github.com/MaxKellermann/cegcc-build.git
+          cd cegcc-build
+          git submodule update --init --recursive
+
+      - name: Build CeGCC
+        run: |
+          set -euo pipefail
+          cd cegcc-build
+
+          ./build.sh \
+            --prefix="$GITHUB_WORKSPACE/cegcc" \
+            --parallelism 2
+
+          test -x "$GITHUB_WORKSPACE/cegcc/bin/arm-mingw32ce-gcc"
+
+      - name: Verify ARM Windows CE compiler
+        run: |
+          set -euo pipefail
+          "$GITHUB_WORKSPACE/cegcc/bin/arm-mingw32ce-gcc" --version
+          "$GITHUB_WORKSPACE/cegcc/bin/arm-mingw32ce-gcc" -dumpmachine
+
+      - name: Package CeGCC toolchain
+        run: |
+          set -euo pipefail
+          tar -czf cegcc-toolchain.tar.gz cegcc
+
+      - name: Upload CeGCC toolchain
+        uses: actions/upload-artifact@v4
+        with:
+          name: cegcc-toolchain
+          path: cegcc-toolchain.tar.gz
+          retention-days: 30
+
+  build-n35:
+    name: Build N35 Windows CE applications
+    runs-on: ubuntu-22.04
+    needs: build-cegcc
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -20,47 +83,71 @@ jobs:
       - name: Download CeGCC toolchain
         uses: actions/download-artifact@v4
         with:
-          name: cegcc-arm-windows-ce
-          repository: infiniteplaytv1-boop/Acern35-bootloader-MOD
-          run-id: 46746334299
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: toolchain-artifact
+          name: cegcc-toolchain
+          path: toolchain-download
 
       - name: Extract toolchain
         run: |
-          mkdir -p toolchain
-          tar -xzf toolchain-artifact/cegcc.tar.gz -C toolchain
-
-      - name: Configure compiler
-        run: |
-          echo "$GITHUB_WORKSPACE/toolchain/cegcc/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          tar -xzf toolchain-download/cegcc-toolchain.tar.gz
+          test -x cegcc/bin/arm-mingw32ce-gcc
+          echo "$GITHUB_WORKSPACE/cegcc/bin" >> "$GITHUB_PATH"
 
       - name: Verify compiler
         run: |
+          set -euo pipefail
           arm-mingw32ce-gcc --version
           arm-mingw32ce-gcc -dumpmachine
 
-      - name: Check source
+      - name: Check application source files
         run: |
-          test -f src/n35_reader.c
+          set -euo pipefail
 
-      - name: Build Windows CE executable
+          missing=0
+
+          for file in \
+            src/n35_reader.c \
+            src/n35_linux_loader.c
+          do
+            if [ ! -s "$file" ]; then
+              echo "::error file=$file::Required source file is missing or empty."
+              missing=1
+            fi
+          done
+
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Cannot build N35 applications until both C source files are added."
+            exit 1
+          fi
+
+      - name: Build N35Reader.exe
         run: |
-          mkdir -p output
+          set -euo pipefail
           arm-mingw32ce-gcc \
-            -O2 \
-            -Wall \
-            -o output/N35Reader.exe \
-            src/n35_reader.c
+            -O2 -Wall \
+            src/n35_reader.c \
+            -o N35Reader.exe
 
-      - name: Verify executable
+      - name: Build N35LinuxLoader.exe
         run: |
-          file output/N35Reader.exe
-          test -s output/N35Reader.exe
+          set -euo pipefail
+          arm-mingw32ce-gcc \
+            -O2 -Wall \
+            src/n35_linux_loader.c \
+            -o N35LinuxLoader.exe
 
-      - name: Upload executable
+      - name: Verify executables
+        run: |
+          set -euo pipefail
+          test -s N35Reader.exe
+          test -s N35LinuxLoader.exe
+          file N35Reader.exe N35LinuxLoader.exe
+
+      - name: Upload N35 applications
         uses: actions/upload-artifact@v4
         with:
-          name: N35Reader-ARM-WindowsCE
-          path: output/N35Reader.exe
+          name: N35-WindowsCE-programs
+          path: |
+            N35Reader.exe
+            N35LinuxLoader.exe
           retention-days: 30
